@@ -16,7 +16,7 @@ jobs:
   build-and-test:
     # 3. Menentukan Lingkungan Eksekusi (Runner)
     # Pekerjaan ini akan berjalan di sebuah mesin virtual Ubuntu versi terbaru yang disediakan oleh Github.
-    run-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
     # Mendefinisikan Langkah-langkah (Steps) yang akan dieksekusi secara berurutan.
     steps:
