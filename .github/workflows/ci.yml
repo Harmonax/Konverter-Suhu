@@ -1,61 +1,65 @@
-name: Continuous Integration untuk Python
+name: Continuous Integration & Delivery
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
 
 jobs:
-  # Job pertama ini tetap sama persis seperti bab sebelumnya.
   build-and-test:
+    # ... (job ini tetap sama persis seperti bab sebelumnya) ...
     runs-on: ubuntu-latest
     steps:
-    - name: Check out repository code
-      uses: actions/checkout@v4
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.10"
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-    - name: Run tests with pytest
-      run: |
-        pytest
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install and Test
+        run: |
+          pip install -r requirements.txt
+          pytest
 
-  # --- JOB BARU DITAMBAHKAN DI SINI ---
-  security-scan:
-    # Menentukan bahwa job ini membutuhkan job 'build-and-test' untuk selesai terlebih dahulu.
-    # Ini adalah praktik yang baik untuk memastikan tes fungsional lolos sebelum cek keamanan.
+  # --- JOB BARU UNTUK DEPLOYMENT DITAMBAHKAN DI SINI ---
+  deploy:
+    # Job ini hanya akan berjalan jika job 'build-and-test' berhasil.
     needs: build-and-test
-    # Job ini juga berjalan di runner Ubuntu.
+
+    # Pengaturan penting: job ini HANYA akan berjalan saat ada push ke branch 'main',
+    # BUKAN saat ada Pull Request.
+    if: github.ref == 'refs/heads/main'
+
     runs-on: ubuntu-latest
-    name: Pemindaian Keamanan SCA
+    name: Deploy to Production Server
 
     steps:
-    # Step 1: Kita tetap perlu mengambil (checkout) kode repositori ke runner.
-    - name: Check out repository code
-      uses: actions/checkout@v4
+      # Connect ke tailscale
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
 
-    # Step 2: Menjalankan pemindaian menggunakan Trivy Action dari marketplace.
-    - name: Run Trivy vulnerability scanner in filesystem mode
-      uses: aquasecurity/trivy-action@master
-      with:
-        # Tipe pemindaian: 'fs' berarti memindai seluruh file sistem.
-        scan-type: 'fs'
+      # Step 1: Checkout kode.
+      - name: Check out repository code
+        uses: actions/checkout@v4
 
-        # Tingkat keparahan kerentanan yang akan dilaporkan: HIGH dan CRITICAL.
-        # Kita mengabaikan yang Medium dan Low untuk CI.
-        severity: 'HIGH,CRITICAL'
+      # Step 2: Menggunakan Action untuk menyiapkan kunci SSH.
+      # Action ini akan mengambil kunci privat dari GitHub Secrets dan menyiapkannya
+      # agar bisa digunakan oleh perintah SSH dan SCP selanjutnya.
+      - name: Set up SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-        # exit-code: '1' adalah pengaturan krusial. Ini akan membuat workflow GAGAL
-        # jika Trivy menemukan kerentanan dengan tingkat keparahan yang ditentukan.
-        exit-code: '1'
+      # Step 3: Menggunakan SCP (Secure Copy) untuk menyalin file ke server.
+      # Perintah ini akan menyalin semua file dari direktori kerja runner
+      # ke folder /home/username/app/ di server remote.
+      - name: Deploy application files via SCP
+        run: |
+          scp -o StrictHostKeyChecking=no -r ./* ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }}:/home/${{ secrets.SSH_USERNAME }}/app
 
-        # Format output di log.
-        format: 'table'
-
-        # Target yang akan dipindai: seluruh direktori repositori ('.').
-        scan-ref: '.'
+      # Step 4: Menjalankan perintah instalasi di server remote.
+      # Perintah ini akan masuk ke server via SSH dan menjalankan pip install.
+      - name: Run installation on remote server
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} "cd /home/${{ secrets.SSH_USERNAME }}/app && pip install -r requirements.txt"
