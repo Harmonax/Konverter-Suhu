@@ -62,4 +62,4 @@ jobs:
       # Perintah ini akan masuk ke server via SSH dan menjalankan pip install.
       - name: Run installation on remote server
         run: |
-          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} "cd /home/${{ secrets.SSH_USERNAME }}/app && pip install -r requirements.txt"
+          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} "cd ~/app && pip install -r requirements.txt"
